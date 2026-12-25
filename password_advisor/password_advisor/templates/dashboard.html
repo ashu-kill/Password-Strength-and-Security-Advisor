@@ -1,0 +1,35 @@
+{% extends "base.html" %}
+{% block title %}Dashboard{% endblock %}
+{% block content %}
+<h1>Admin control panel</h1>
+<p class="lead">Usage so far. Passwords and messages are never stored, only the strength result and length.</p>
+<div class="card"><div class="facts">
+  <div><b data-count="{{ totals.get('check',0) }}">0</b><span>Passwords checked</span></div>
+  <div><b data-count="{{ totals.get('hide',0) }}">0</b><span>Messages hidden</span></div>
+  <div><b data-count="{{ totals.get('reveal',0) }}">0</b><span>Messages revealed</span></div>
+  <div><b data-count="{{ avg }}" data-dec="1">0</b><span>Average password length</span></div>
+  <div><b data-count="{{ users }}">0</b><span>Vault accounts</span></div>
+  <div><b data-count="{{ items }}">0</b><span>Encrypted vault items</span></div>
+  <div><b data-count="{{ leaked }}">0</b><span>Leaked passwords imported</span></div>
+  <div><b>{{ "Trained" if model.ready else "Not trained" }}</b><span>Pattern model ({{ "{:,}".format(model.size) }} words)</span></div>
+</div>
+<table><tr><th>Strength</th><th>Checks</th></tr>
+{% for s in ['Weak','Medium','Strong'] %}<tr><td>{{ s }}</td><td>{{ strength.get(s,0) }}</td></tr>{% endfor %}</table></div>
+
+<div class="card"><strong>Team page</strong>
+  <p class="note">Add team members, photos and details shown on the public "Our team" page.</p>
+  <a class="ghost" style="display:inline-block;padding:.5rem 1rem;text-decoration:none" href="{{ url_for('team_admin') }}">Manage team</a></div>
+
+<form class="card" method="post" action="{{ url_for('add_words') }}">
+  <input type="hidden" name="csrf" value="{{ csrf() }}">
+  <strong>Update common-password list</strong>
+  <p class="note">The list now has {{ list_size }} passwords. Add one per line.</p>
+  <label for="words">New passwords</label><textarea id="words" name="words" required></textarea>
+  <button class="primary">Add to list</button>
+</form>
+
+<div class="card"><strong>Recent list updates</strong>
+{% if updates %}<table><tr><th>Admin</th><th>Added</th><th>When (UTC)</th></tr>
+{% for u in updates %}<tr><td>{{ u.username }}</td><td>{{ u.words_added }}</td><td>{{ u.updated_on }}</td></tr>{% endfor %}</table>
+{% else %}<p class="note">No updates yet. Add passwords above to start the history.</p>{% endif %}</div>
+{% endblock %}

@@ -1,0 +1,12 @@
+{% extends "base.html" %}
+{% block title %}Admin login{% endblock %}
+{% block content %}
+<h1>Admin login</h1>
+<p class="lead">Admins can update the common-password list and view usage.</p>
+<form class="card" method="post">
+  <input type="hidden" name="csrf" value="{{ csrf() }}">
+  <label for="u">Username</label><input id="u" name="username" required autofocus>
+  <label for="p">Password</label><input id="p" name="password" type="password" required>
+  <button class="primary">Log in</button>
+</form>
+{% endblock %}

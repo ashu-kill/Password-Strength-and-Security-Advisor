@@ -1,0 +1,28 @@
+{% extends "base.html" %}
+{% block title %}Manage team{% endblock %}
+{% macro form(m) %}
+<form class="card" method="post" action="{{ url_for('team_save') }}" enctype="multipart/form-data">
+  <input type="hidden" name="csrf" value="{{ csrf() }}">
+  {% if m %}<input type="hidden" name="member_id" value="{{ m.member_id }}">{% endif %}
+  <strong>{{ m.name if m else 'Add a new member' }}</strong>
+  <label>Name</label><input name="name" value="{{ m.name if m }}" required maxlength="80">
+  <label>Role</label><input name="role" value="{{ m.role if m }}" maxlength="60" placeholder="e.g. Backend developer">
+  <label>Enrollment number</label><input name="enrollment" value="{{ m.enrollment if m }}" maxlength="40">
+  <label>Email</label><input name="email" type="email" value="{{ m.email if m }}" maxlength="100">
+  <label>GitHub link</label><input name="github" value="{{ m.github if m }}" placeholder="https://github.com/...">
+  <label>LinkedIn link</label><input name="linkedin" value="{{ m.linkedin if m }}" placeholder="https://linkedin.com/in/...">
+  <label>Short bio</label><textarea name="bio" maxlength="400" style="min-height:4.5rem">{{ m.bio if m }}</textarea>
+  <label>Photo (PNG, JPG or WEBP, max 2 MB){% if m and m.photo %} - a photo is already saved{% endif %}</label>
+  <input type="file" name="photo" accept="image/png,image/jpeg,image/webp">
+  <label>Order on page (small number comes first)</label><input name="sort_order" type="number" value="{{ m.sort_order if m else 5 }}">
+  <label><input type="checkbox" name="is_guide" style="width:auto" {{ 'checked' if m and m.is_guide }}> This person is the project guide</label>
+  <button class="primary">Save</button>
+  {% if m %}<button class="ghost" style="padding:.6rem 1rem;margin-left:.5rem" formaction="{{ url_for('team_delete', member_id=m.member_id) }}" formenctype="application/x-www-form-urlencoded" onclick="return confirm('Remove this member?')">Delete</button>{% endif %}
+</form>
+{% endmacro %}
+{% block content %}
+<h1>Manage team</h1>
+<p class="lead">Changes appear on the public <a href="{{ url_for('team_page') }}">Our team</a> page.</p>
+{% for m in members %}{{ form(m) }}{% endfor %}
+{{ form(none) }}
+{% endblock %}

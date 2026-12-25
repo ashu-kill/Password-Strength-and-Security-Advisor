@@ -1,0 +1,53 @@
+{% extends "base.html" %}
+{% block title %}Password generator{% endblock %}
+{% block content %}
+<h1>Password generator</h1>
+<p class="lead">Made in your browser with a secure random source. Nothing you generate is sent to the server.</p>
+<div class="card">
+  <div class="tabs"><button class="ghost on" id="mRand" type="button">Random</button>
+  <button class="ghost" id="mPhrase" type="button">Passphrase</button></div>
+  <div class="out" id="out" style="font-size:1.25rem;min-height:3.2rem" aria-live="polite"></div>
+  <div class="meter" id="meter"><i></i><i></i><i></i></div>
+  <p class="note" id="info"></p>
+  <div class="row"><button class="primary" id="regen" type="button">Generate new</button>
+  <button class="primary" id="copy" type="button">Copy</button></div>
+</div>
+<div class="card" id="randOpts">
+  <label for="len">Length: <span id="lenV">16</span></label>
+  <input id="len" type="range" min="8" max="64" value="16">
+  <label><input type="checkbox" id="oL" checked style="width:auto"> Lowercase</label>
+  <label><input type="checkbox" id="oU" checked style="width:auto"> Uppercase</label>
+  <label><input type="checkbox" id="oD" checked style="width:auto"> Numbers</label>
+  <label><input type="checkbox" id="oS" checked style="width:auto"> Symbols</label>
+  <label><input type="checkbox" id="oC" style="width:auto"> Avoid look-alike characters (I l 1 O 0 o)</label>
+</div>
+<div class="card" id="phraseOpts" hidden>
+  <label for="wc">Words: <span id="wcV">4</span></label>
+  <input id="wc" type="range" min="3" max="8" value="4">
+  <label for="sep">Separator</label>
+  <select id="sep"><option value="-">Dash ( - )</option><option value=".">Dot ( . )</option><option value="_">Underscore ( _ )</option><option value=" ">Space</option></select>
+  <label><input type="checkbox" id="pn" checked style="width:auto"> Add a number at the end</label>
+</div>
+<script src="{{ url_for('static', filename='strength.js') }}"></script>
+<script>
+const $=id=>document.getElementById(id);let mode='rand',cur='';
+function gen(){
+  if(mode==='rand'){
+    cur=makePassword(+$('len').value,{lower:$('oL').checked,upper:$('oU').checked,digits:$('oD').checked,symbols:$('oS').checked,clear:$('oC').checked});
+    if(!cur){$('out').textContent='Pick at least one character type.';$('info').textContent='';return}
+  }else cur=makePassphrase(+$('wc').value,$('sep').value,$('pn').checked);
+  $('out').textContent=cur;
+  const s=localStrength(cur);
+  $('meter').className='meter '+s.label;
+  $('info').textContent=s.label+' | score '+s.score+' | '+s.bits+' bits | about '+crackText(s.bits)+' to crack';
+}
+function setMode(m){mode=m;$('mRand').classList.toggle('on',m==='rand');$('mPhrase').classList.toggle('on',m==='phrase');
+  $('randOpts').hidden=m!=='rand';$('phraseOpts').hidden=m!=='phrase';gen()}
+$('mRand').onclick=()=>setMode('rand');$('mPhrase').onclick=()=>setMode('phrase');
+['len','wc'].forEach(id=>$(id).addEventListener('input',()=>{$(id+'V').textContent=$(id).value;gen()}));
+['oL','oU','oD','oS','oC','sep','pn'].forEach(id=>$(id).addEventListener('change',gen));
+$('regen').onclick=gen;
+$('copy').onclick=async e=>{if(!cur)return;await navigator.clipboard.writeText(cur);e.target.textContent='Copied';setTimeout(()=>e.target.textContent='Copy',1200)};
+gen();
+</script>
+{% endblock %}

@@ -1,0 +1,118 @@
+{% extends "base.html" %}
+{% block mainclass %}wide{% endblock %}
+{% block content %}
+<section class="hero">
+  <p class="tag">// THREAT ANALYSIS MODULE</p>
+  <h1 class="glitch" data-text="CYBER_SHIELD">CYBER_SHIELD</h1>
+  <p class="lead">Test your password against real attacks. See how fast hackers could break it and how to fix it.<br>Use a similar password, not your real one.</p>
+  <div class="badges"><span>AES-256-GCM</span><span>ZERO-KNOWLEDGE VAULT</span><span>17 PATTERN CHECKS</span><span>LEAK DATABASE</span></div>
+</section>
+<div class="card">
+  <label for="pw">Password</label>
+  <div class="row"><input id="pw" type="password" autocomplete="off">
+  <button class="ghost" type="button" id="toggle">Show</button></div>
+  <label for="words">Words to avoid (optional)</label>
+  <input id="words" placeholder="Your name, birth year, pet's name" autocomplete="off">
+  <p class="note">Words you list here are only used for this check and are not saved.</p>
+</div>
+
+<div class="card scan" id="scan"><strong id="scanText">INITIALIZING SCAN...</strong><div class="bar"><i></i></div></div>
+<div id="result" hidden aria-live="polite">
+<div class="card">
+  <div class="top">
+    <div class="gauge" id="gauge"><svg viewBox="0 0 120 120"><circle class="bg" cx="60" cy="60" r="54"/><circle class="fg" id="ring" cx="60" cy="60" r="54"/></svg>
+      <div class="num"><b id="gnum">0</b><small>/ 100</small></div></div>
+    <div style="flex:1;min-width:12rem"><p class="verdict" id="label"></p>
+    <div class="meter" id="meter"><i></i><i></i><i></i></div></div>
+  </div>
+  <div class="term" id="term"></div>
+  <div class="facts">
+        <div><b id="entropy"></b><span>Entropy (bits)</span></div>
+    <div><b id="shannon"></b><span>Shannon entropy per character</span></div>
+    <div><b id="crack"></b><span>Estimated crack time</span></div>
+    <div><b id="leak"></b><span>Leaked-password check</span></div>
+  </div>
+  <strong>What to do next</strong><ul class="tips" id="tips"></ul>
+</div>
+<div class="charts">
+  <div class="card"><strong>Time to crack by attack type</strong><canvas id="cAttack"></canvas></div>
+  <div class="card"><strong>Characters used</strong><canvas id="cComp"></canvas></div>
+  <div class="card"><strong>Security profile</strong><canvas id="cRadar"></canvas></div>
+  <div class="card"><strong>Next 10 years</strong><canvas id="cFore"></canvas></div>
+</div>
+<p class="note">Charts show log10 of seconds. Each step up is 10 times longer. The forecast assumes cracking hardware doubles in speed every 2 years.</p>
+<div class="card"><strong>Stronger options you can remember</strong><div id="recs"></div>
+<p class="note">These are made fresh each time and are not saved.</p></div>
+</div>
+
+<script src="https://cdnjs.cloudflare.com/ajax/libs/Chart.js/4.4.1/chart.umd.min.js"></script>
+<script>
+const pw=document.getElementById('pw'),words=document.getElementById('words'),$=id=>document.getElementById(id);
+Chart.defaults.color='#9fb8c2';Chart.defaults.borderColor='#1f3a4d';Chart.defaults.font.family='Consolas,monospace';
+const charts={};let timer;
+function draw(id,type,data,options){
+  if(charts[id]){charts[id].data=data;charts[id].update();return}
+  charts[id]=new Chart($(id),{type,data,options:options||{}});
+}
+function render(d){
+  $('result').hidden=false;
+  $('label').textContent=d.label;$('label').className='verdict '+d.label;
+  $('meter').className='meter '+d.label;
+  $('gauge').className='gauge '+d.label;
+  $('ring').style.strokeDashoffset=339.3*(1-d.score/100);
+  countUp($('gnum'),d.score);countUp($('entropy'),d.entropy,1);$('shannon').textContent=d.shannon;
+  $('crack').textContent=d.crack_time;
+  $('leak').textContent=d.listed?'FOUND':'CLEAR';
+  const tm=$('term');tm.innerHTML='';
+  const line=(cls,t)=>{const e=document.createElement('div');e.className=cls;e.textContent=t;tm.appendChild(e)};
+  line('inf','> scan complete: '+d.length+' chars | entropy '+d.entropy+' bits | effective '+d.effective_entropy+' bits');
+  line(d.listed?'bad':'ok',d.listed?'> [!] LEAK DATABASE: MATCH FOUND':'> [OK] LEAK DATABASE: no match');
+  if(!d.patterns.length)line('ok','> [OK] PATTERN ENGINE: no common patterns');
+  d.patterns.forEach(p=>line('bad','> [!] '+p.name.toUpperCase()+': '+p.why));
+  line('inf','> AI MODEL: '+d.ai.note);
+  const ul=$('tips');ul.innerHTML='';
+  d.tips.forEach(t=>{const li=document.createElement('li');li.textContent=t;ul.appendChild(li)});
+  const colors=d.vectors.map(v=>v.log<4?'#ff3b5c':v.log<10?'#ffb020':'#39ff88');
+  draw('cAttack','bar',{labels:d.vectors.map(v=>v.name),datasets:[{data:d.vectors.map(v=>v.log),backgroundColor:colors}]},
+    {indexAxis:'y',plugins:{legend:{display:false},tooltip:{callbacks:{label:c=>d.vectors[c.dataIndex].time}}},scales:{x:{min:-2,max:20}}});
+  draw('cComp','doughnut',{labels:Object.keys(d.composition),datasets:[{data:Object.values(d.composition),backgroundColor:['#22d3ee','#39ff88','#ffb020','#ff3bd4']}]});
+  draw('cRadar','radar',{labels:Object.keys(d.radar),datasets:[{data:Object.values(d.radar),backgroundColor:'rgba(57,255,136,.2)',borderColor:'#39ff88',pointBackgroundColor:'#39ff88'}]},
+    {plugins:{legend:{display:false}},scales:{r:{min:0,max:100,ticks:{display:false},grid:{color:'#1f3a4d'},angleLines:{color:'#1f3a4d'}}}});
+  draw('cFore','line',{labels:d.forecast.map(f=>'Year '+f.year),datasets:[{data:d.forecast.map(f=>f.log),borderColor:'#22d3ee',pointBackgroundColor:'#22d3ee',tension:.2}]},
+    {plugins:{legend:{display:false},tooltip:{callbacks:{label:c=>d.forecast[c.dataIndex].time}}},scales:{y:{min:-2,max:20}}});
+  const rc=$('recs');rc.innerHTML='';
+  d.recommendations.forEach(r=>{
+    const row=document.createElement('div');row.className='rec';
+    const left=document.createElement('div');
+    const t=document.createElement('small');t.textContent=r.title+' (score '+r.score+')';
+    const c=document.createElement('code');c.textContent=r.password;
+    left.append(t,document.createElement('br'),c);
+    const b=document.createElement('button');b.className='ghost';b.type='button';b.textContent='Copy';
+    b.onclick=()=>navigator.clipboard.writeText(r.password);
+    row.append(left,b);rc.appendChild(row)});
+}
+function run(final){
+  clearTimeout(timer);
+  timer=setTimeout(async()=>{
+    if(!pw.value){$('result').hidden=true;return}
+    const first=$('result').hidden;
+    if(first&&!matchMedia('(prefers-reduced-motion: reduce)').matches){
+      $('scan').classList.add('on');
+      const steps=['ANALYZING ENTROPY...','CHECKING LEAK DATABASE...','RUNNING PATTERN ENGINE...','SIMULATING ATTACKS...'];
+      let i=0;$('scanText').textContent=steps[0];
+      var tick=setInterval(()=>{i=(i+1)%steps.length;$('scanText').textContent=steps[i]},260);
+    }
+    const [r]=await Promise.all([fetch('/api/check',{method:'POST',headers:{'Content-Type':'application/json'},
+      body:JSON.stringify({password:pw.value,words:words.value,final:final})}),
+      new Promise(ok=>setTimeout(ok,first?900:0))]);
+    if(typeof tick!=='undefined')clearInterval(tick);
+    $('scan').classList.remove('on');
+    render(await r.json());
+  },350);
+}
+pw.addEventListener('input',()=>run(false));
+pw.addEventListener('change',()=>run(true));
+words.addEventListener('input',()=>run(false));
+$('toggle').onclick=e=>{const s=pw.type==='password';pw.type=s?'text':'password';e.target.textContent=s?'Hide':'Show'};
+</script>
+{% endblock %}

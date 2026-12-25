@@ -1,0 +1,31 @@
+{% extends "base.html" %}
+{% block title %}Our team{% endblock %}
+{% block mainclass %}wide{% endblock %}
+{% macro person(m) %}
+<article class="person">
+  <div class="photo">
+    {% if m.photo %}<img src="{{ url_for('static', filename='team/' ~ m.photo) }}" alt="Photo of {{ m.name }}">
+    {% else %}<span aria-hidden="true">{{ m.initials }}</span>{% endif %}
+  </div>
+  <h3>{{ m.name }}</h3>
+  {% if m.role %}<p class="role">{{ m.role }}</p>{% endif %}
+  {% if m.enrollment %}<p class="note">Enrollment: {{ m.enrollment }}</p>{% endif %}
+  {% if m.bio %}<p class="bio">{{ m.bio }}</p>{% endif %}
+  <div class="links">
+    {% if m.email %}<a href="mailto:{{ m.email }}">Email</a>{% endif %}
+    {% if m.github %}<a href="{{ m.github }}" target="_blank" rel="noopener noreferrer">GitHub</a>{% endif %}
+    {% if m.linkedin %}<a href="{{ m.linkedin }}" target="_blank" rel="noopener noreferrer">LinkedIn</a>{% endif %}
+  </div>
+</article>
+{% endmacro %}
+{% block content %}
+<section class="hero">
+  <p class="tag">// THE PEOPLE BEHIND THE PROJECT</p>
+  <h1 class="glitch" data-text="OUR_TEAM">OUR_TEAM</h1>
+  <p class="lead">Password Strength and Security Advisor<br>MCA Minor/Major Project, Parul University</p>
+</section>
+<div class="people">{% for m in members %}{{ person(m) }}{% endfor %}</div>
+{% if guides %}<h2 class="sub">// PROJECT GUIDE</h2>
+<div class="people guide">{% for m in guides %}{{ person(m) }}{% endfor %}</div>{% endif %}
+{% if session.admin_id %}<p class="note" style="text-align:center">Admin: <a href="{{ url_for('team_admin') }}">edit team members and photos</a></p>{% endif %}
+{% endblock %}

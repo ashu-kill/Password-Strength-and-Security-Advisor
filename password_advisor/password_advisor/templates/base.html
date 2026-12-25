@@ -1,0 +1,27 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="csrf" content="{{ csrf() }}">
+<title>{% block title %}Password Advisor{% endblock %}</title>
+<link rel="stylesheet" href="{{ url_for('static', filename='style.css') }}"></head>
+<body>
+<nav>
+  <a class="brand" href="{{ url_for('check_page') }}"></a>
+  <a href="{{ url_for('check_page') }}">Check password</a>
+  <a href="{{ url_for('generator_page') }}">Generator</a>
+  <a href="{{ url_for('vault_page') }}">My vault</a>
+  <a href="{{ url_for('secret_page') }}">Secret message</a>
+  <a href="{{ url_for('team_page') }}">Our team</a>
+  <span class="status"><i></i>SYSTEM ONLINE</span>
+  {% if session.admin_id %}
+    <a href="{{ url_for('dashboard') }}">Dashboard</a>
+    <form method="post" action="{{ url_for('logout') }}"><input type="hidden" name="csrf" value="{{ csrf() }}"><button>Log out</button></form>
+  {% else %}<a href="{{ url_for('login') }}">Admin login</a>{% endif %}
+</nav>
+<main class="{% block mainclass %}{% endblock %}">
+{% for cat, m in get_flashed_messages(with_categories=true) %}<div class="msg {{ cat }}">{{ m }}</div>{% endfor %}
+{% block content %}{% endblock %}
+</main>
+<footer>CYBER_SHIELD // AES-256-GCM &middot; PBKDF2 &middot; ZERO-KNOWLEDGE VAULT</footer>
+<script src="{{ url_for('static', filename='cyber.js') }}"></script>
+</body></html>

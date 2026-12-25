@@ -1,0 +1,136 @@
+{% extends "base.html" %}
+{% block title %}Vault{% endblock %}
+{% block content %}
+<h1>Password vault</h1>
+<p class="lead">Your passwords are encrypted in your browser with AES-256 before they are sent. The server never sees your master password or your saved passwords.</p>
+<div class="msg error" id="err" hidden></div>
+
+<div id="auth">
+  <div class="tabs"><button class="ghost on" id="tLogin" type="button">Log in</button>
+  <button class="ghost" id="tReg" type="button">Create account</button></div>
+  <div class="card">
+    <label for="u">Username</label><input id="u" autocomplete="username">
+    <label for="m">Master password</label><input id="m" type="password" autocomplete="off">
+    <p class="note" id="regNote" hidden>Choose a strong master password. If you forget it, your vault cannot be recovered, because nobody else has the key.</p>
+    <button class="primary" id="go" type="button">Log in</button>
+  </div>
+</div>
+
+<div id="app" hidden>
+  <div class="card">
+    <div class="row" style="justify-content:space-between;align-items:center">
+      <strong>Add a password</strong><button class="ghost" id="lock" type="button" style="padding:.4rem 1rem">Log out and lock</button>
+    </div>
+    <label for="site">Site or app</label><input id="site">
+    <label for="su">Username or email</label><input id="su" autocomplete="off">
+    <label for="sp">Password</label><input id="sp" type="password" autocomplete="off">
+    <p class="note" id="strength"></p>
+    <div class="row"><button class="primary" id="gen" type="button">Generate strong password</button>
+    <button class="primary" id="save" type="button">Encrypt and save</button></div>
+  </div>
+  <div class="card" id="health" hidden><strong>Vault health</strong>
+    <div class="facts" id="hf"></div></div>
+  <div class="card"><strong>Saved passwords</strong><div id="list"></div></div>
+</div>
+
+<script src="{{ url_for('static', filename='strength.js') }}"></script>
+<script>
+const $=id=>document.getElementById(id),enc=new TextEncoder(),dec=new TextDecoder();
+const csrf=document.querySelector('meta[name=csrf]').content;
+const b64=u=>btoa(String.fromCharCode(...u)),unb64=s=>Uint8Array.from(atob(s),c=>c.charCodeAt(0));
+let vaultKey=null,mode='login';
+
+async function api(url,method,body){
+  const r=await fetch(url,{method,headers:{'Content-Type':'application/json','X-CSRF':csrf},body:body?JSON.stringify(body):undefined});
+  const d=await r.json();if(!r.ok)throw new Error(d.error||'Something went wrong.');return d;
+}
+function fail(e){const b=$('err');b.textContent=e.message||e;b.hidden=false}
+async function derive(master,saltB64,info){
+  const base=await crypto.subtle.importKey('raw',enc.encode(master),'PBKDF2',false,['deriveBits']);
+  const salt=new Uint8Array([...unb64(saltB64),...enc.encode(info)]);
+  return new Uint8Array(await crypto.subtle.deriveBits({name:'PBKDF2',salt,iterations:250000,hash:'SHA-256'},base,256));
+}
+async function makeKeys(master,salt){
+  const [k,a]=await Promise.all([derive(master,salt,'enc'),derive(master,salt,'auth')]);
+  return {key:await crypto.subtle.importKey('raw',k,'AES-GCM',false,['encrypt','decrypt']),auth:b64(a)};
+}
+async function seal(obj){
+  const iv=crypto.getRandomValues(new Uint8Array(12));
+  const ct=await crypto.subtle.encrypt({name:'AES-GCM',iv},vaultKey,enc.encode(JSON.stringify(obj)));
+  return {iv:b64(iv),data:b64(new Uint8Array(ct))};
+}
+async function open(item){
+  const pt=await crypto.subtle.decrypt({name:'AES-GCM',iv:unb64(item.iv)},vaultKey,unb64(item.data));
+  return JSON.parse(dec.decode(pt));
+}
+
+function setMode(m){mode=m;$('tLogin').classList.toggle('on',m==='login');$('tReg').classList.toggle('on',m==='reg');
+  $('go').textContent=m==='login'?'Log in':'Create account';$('regNote').hidden=m==='login';$('err').hidden=true}
+$('tLogin').onclick=()=>setMode('login');$('tReg').onclick=()=>setMode('reg');
+
+$('go').onclick=async()=>{
+  $('err').hidden=true;
+  const name=$('u').value.trim(),master=$('m').value;
+  if(!name||!master)return fail('Enter a username and master password.');
+  $('go').disabled=true;
+  try{
+    if(mode==='reg'){
+      const chk=localStrength(master);
+      if(chk.score<40)throw new Error('Master password is too weak ('+chk.label+'). Use at least 12 mixed characters.');
+      const salt=b64(crypto.getRandomValues(new Uint8Array(16)));
+      const k=await makeKeys(master,salt);
+      await api('/api/account/register','POST',{username:name,salt,auth:k.auth});
+    }
+    const {salt}=await api('/api/account/salt','POST',{username:name});
+    const k=await makeKeys(master,salt);
+    await api('/api/account/login','POST',{username:name,auth:k.auth});
+    vaultKey=k.key;$('m').value='';
+    $('auth').hidden=true;$('app').hidden=false;await refresh();
+  }catch(e){fail(e)}finally{$('go').disabled=false}
+};
+
+async function refresh(){
+  const items=await api('/api/vault','GET'),box=$('list');box.innerHTML='';
+  const all=[];
+  for(const it of items){try{const o=await open(it);if(!o.score&&o.score!==0){const l=localStrength(o.pass);o.score=l.score;o.label=l.label}all.push([it,o])}catch{}}
+  const counts={Weak:0,Medium:0,Strong:0},seen={};let reused=0,total=0;
+  for(const [,o] of all){counts[o.label]++;total+=o.score;seen[o.pass]=(seen[o.pass]||0)+1}
+  for(const k in seen)if(seen[k]>1)reused+=seen[k];
+  $('health').hidden=!all.length;
+  const hf=$('hf');hf.innerHTML='';
+  for(const [v,l] of [[all.length,'Saved'],[counts.Weak,'Weak'],[counts.Medium,'Medium'],[counts.Strong,'Strong'],[reused,'Reused'],[all.length?Math.round(total/all.length):0,'Average score']]){
+    const d=document.createElement('div'),b=document.createElement('b'),sp=document.createElement('span');
+    b.textContent=v;sp.textContent=l;d.append(b,sp);hf.appendChild(d)}
+  if(!items.length){box.innerHTML='<p class="note">Nothing saved yet. Add your first password above.</p>';return}
+  for(const [it,o] of all){
+    const row=document.createElement('div');row.className='item';
+    const info=document.createElement('div');
+    const s=document.createElement('strong');s.textContent=o.site;
+    const bd=document.createElement('span');bd.className='pill '+(o.label==='Strong'?'good':o.label==='Weak'?'bad':'');bd.textContent=o.label+' '+o.score;bd.style.marginLeft='.5rem';
+    const u=document.createElement('small');u.textContent=' '+o.user;
+    const p=document.createElement('div');p.textContent='••••••••';p.dataset.shown='0';
+    info.append(s,bd,u,p);
+    const act=document.createElement('div');
+    const show=document.createElement('button'),copy=document.createElement('button'),del=document.createElement('button');
+    for(const [b,t] of [[show,'Show'],[copy,'Copy'],[del,'Delete']]){b.className='ghost';b.type='button';b.textContent=t;b.style.margin='0 .2rem';b.style.padding='.3rem .7rem'}
+    show.onclick=()=>{const on=p.dataset.shown==='1';p.textContent=on?'••••••••':o.pass;p.dataset.shown=on?'0':'1';show.textContent=on?'Show':'Hide'};
+    copy.onclick=()=>navigator.clipboard.writeText(o.pass);
+    del.onclick=async()=>{if(confirm('Delete this saved password?')){await api('/api/vault/'+it.item_id,'DELETE');refresh()}};
+    act.append(show,copy,del);row.append(info,act);box.appendChild(row);
+  }
+}
+
+$('sp').addEventListener('input',()=>{const l=localStrength($('sp').value);
+  $('strength').textContent=l?'Strength: '+l.label+' (score '+l.score+')'+(l.issues.length?'. Issues: '+l.issues.join(', '):''):''});
+$('gen').onclick=()=>{$('sp').value=makePassword(18);$('sp').type='text';$('sp').dispatchEvent(new Event('input'))};
+
+$('save').onclick=async()=>{
+  const site=$('site').value.trim(),user=$('su').value.trim(),pass=$('sp').value;
+  if(!site||!pass)return fail('Enter the site and the password.');
+  const ls=localStrength(pass);
+  try{await api('/api/vault','POST',await seal({site,user,pass,score:ls.score,label:ls.label}));
+    $('site').value=$('su').value=$('sp').value='';$('sp').type='password';$('strength').textContent='';$('err').hidden=true;await refresh()}catch(e){fail(e)}
+};
+$('lock').onclick=async()=>{await api('/api/account/logout','POST');vaultKey=null;location.reload()};
+</script>
+{% endblock %}
